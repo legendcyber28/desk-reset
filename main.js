@@ -34,8 +34,12 @@ const DEMO_CLIP = process.env.DESK_RESET_DEMO || '';
 let demoSdk = null;
 
 function registerDemoIpc(win) {
-  ipcMain.handle('demo:mode', () => ({ demo: Boolean(DEMO_CLIP), clip: DEMO_CLIP ? 'demo-clip.mp4' : '' }));
+  ipcMain.handle('demo:mode', () => {
+    console.log('[demo] mode queried, clip=', DEMO_CLIP);
+    return { demo: Boolean(DEMO_CLIP), clip: DEMO_CLIP ? 'demo-clip.mp4' : '' };
+  });
   ipcMain.handle('demo:start', async () => {
+    console.log('[demo] start requested, clip=', DEMO_CLIP);
     if (!DEMO_CLIP) return { started: false };
     // Electron's bundled libraries fight the SDK's native video decoder, so the
     // clip runs through a plain Node child process and the readings come back
@@ -176,6 +180,52 @@ function createWindow() {
               ).catch(() => false);
             }, Number(ms) || 0);
           }
+          return;
+        }
+
+        if (process.env.DESK_RESET_EVAL) {
+          setTimeout(async () => {
+            try {
+              const out = await win.webContents.executeJavaScript(process.env.DESK_RESET_EVAL);
+              console.log('[eval]', JSON.stringify(out));
+            } catch (err) {
+              console.log('[eval-error]', String(err));
+            }
+          }, Number(process.env.DESK_RESET_EVAL_AT || 5000));
+        }
+
+        // In-app capture: capturePage at a fixed low rate, no CDP screencast.
+        if (process.env.DESK_RESET_CAPTURE) {
+          const dir = process.env.DESK_RESET_CAPTURE;
+          const totalMs = Number(process.env.DESK_RESET_CAPTURE_MS || 45000);
+          const fps = Number(process.env.DESK_RESET_CAPTURE_FPS || 3);
+          const startAfter = Number(process.env.DESK_RESET_CAPTURE_START || 0);
+          fs.mkdirSync(dir, { recursive: true });
+          let n = 0;
+          let busy = false;
+          let stop = false;
+          const grab = async () => {
+            if (busy || stop) return;
+            busy = true;
+            try {
+              const img = await win.webContents.capturePage();
+              fs.writeFileSync(path.join(dir, `${String(n++).padStart(5, '0')}.jpg`), img.toJPEG(80));
+            } catch (err) {
+              console.error('[desk-reset] frame failed', err);
+            }
+            busy = false;
+          };
+          setTimeout(() => {
+            const timer = setInterval(grab, Math.max(50, Math.round(1000 / fps)));
+            setTimeout(() => {
+              stop = true;
+              clearInterval(timer);
+              setTimeout(() => {
+                console.log(`[desk-reset] captured ${n} frames`);
+                app.quit();
+              }, 700);
+            }, totalMs);
+          }, startAfter);
           return;
         }
 
