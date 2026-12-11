@@ -109,6 +109,15 @@ function createWindow() {
           });
           await dbg.sendCommand('Page.enable');
           await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 980, maxHeight: 733, everyNthFrame: 1 });
+          // Later clicks, e.g. DESK_RESET_CLICK_LATER="60000:#btn-reset-30"
+          for (const item of (process.env.DESK_RESET_CLICK_LATER || '').split(',').filter(Boolean)) {
+            const [ms, sel] = item.split(':');
+            setTimeout(() => {
+              win.webContents.executeJavaScript(
+                `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el; })()`,
+              ).catch(() => false);
+            }, Number(ms) || 0);
+          }
           return;
         }
 

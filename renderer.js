@@ -30,6 +30,7 @@ const ui = {
   btnStart: $('btn-start'),
   btnStop: $('btn-stop'),
   btnReset: $('btn-reset'),
+  btnReset30: $('btn-reset-30'),
   pacer: $('pacer'),
   pacerCircle: $('pacer-circle'),
   pacerText: $('pacer-text'),
@@ -153,6 +154,7 @@ function ingest(metrics) {
     state.lastBreathing = br;
     if (br.stable && ui.btnReset.disabled) {
       ui.btnReset.disabled = false;
+      ui.btnReset30.disabled = false;
       ui.btnReset.textContent = 'Start 60 second reset';
       ui.cameraHint.textContent = 'Camera live. Nothing is recorded.';
     }
@@ -205,6 +207,7 @@ async function start() {
     // The first steady reading takes about a minute (metrics arrive over the
     // SDK's remote pipeline), so the reset stays locked until one lands.
     ui.btnReset.disabled = true;
+    ui.btnReset30.disabled = true;
     ui.btnReset.textContent = 'Warming up: first read takes about a minute';
     ui.cameraHint.textContent = 'Camera live. Sit still while the first reading comes in.';
     ui.summary.hidden = true;
@@ -223,6 +226,7 @@ async function stop() {
   ui.btnStart.disabled = false;
   ui.btnStop.disabled = true;
   ui.btnReset.disabled = true;
+  ui.btnReset30.disabled = true;
   ui.cameraHint.textContent = 'Camera off';
   ui.preview.srcObject = null;
   stopPacer();
@@ -230,7 +234,8 @@ async function stop() {
 
 ui.btnStart.addEventListener('click', start);
 ui.btnStop.addEventListener('click', stop);
-ui.btnReset.addEventListener('click', () => startPacer());
+ui.btnReset.addEventListener('click', () => startPacer(60000));
+ui.btnReset30.addEventListener('click', () => startPacer(30000));
 
 // ---------------------------------------------------------------- pacer
 
@@ -240,7 +245,7 @@ function averageBreathing(fromMs, toMs) {
   return window.reduce((sum, s) => sum + s.value, 0) / window.length;
 }
 
-function startPacer() {
+function startPacer(durationMs = 60000) {
   if (state.pacer) return;
   const before = averageBreathing(Date.now() - 60000, Date.now());
   // Pace at 6 breaths a minute, or 5 if the measured rate is well above that.
@@ -249,7 +254,7 @@ function startPacer() {
   const exhale = 60000 / perMinute - inhale;
 
   const startedAt = Date.now();
-  const duration = 60000;
+  const duration = durationMs;
 
   ui.pacer.hidden = false;
   ui.summary.hidden = true;
