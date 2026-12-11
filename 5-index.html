@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'" />
+  <title>Desk Reset</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>Desk Reset</span>
+    </div>
+    <div class="tagline">a 60 second breathing reset, measured from your webcam</div>
+  </header>
+
+  <main>
+    <!-- 1. Consent -->
+    <section id="screen-consent" class="screen">
+      <h1>Before we turn the camera on</h1>
+      <p class="lede">
+        Desk Reset uses your webcam to measure two things: your pulse and how fast you are breathing.
+        That is all it does with the video.
+      </p>
+      <ul class="plain">
+        <li><strong>The video never leaves your laptop.</strong> Frames are read by the SmartSpectra SDK running locally. Nothing is uploaded, recorded, or saved.</li>
+        <li><strong>Nothing is stored.</strong> Pulse and breathing numbers live in memory while the app is open and disappear when you stop or close it. The only thing on disk is your API key.</li>
+        <li><strong>No AI service, no sharing.</strong> There is no cloud model, no analytics service and no third party in the loop. Nothing is shared or sold.</li>
+        <li><strong>Network calls are the API key check only.</strong> The SDK validates your key with Presage. Desk Reset turns the SDK's usage diagnostics off, so no session summaries or device reports are sent either.</li>
+        <li><strong>You can stop any time.</strong> Stop releases the camera immediately. Closing the window does the same.</li>
+        <li><strong>This is not a medical device.</strong> Pulse and breathing readings are for general wellness only. They are not a diagnosis, and they are not accurate enough to make health decisions with.</li>
+      </ul>
+      <div class="actions">
+        <button id="btn-consent" class="primary">I understand, continue</button>
+        <button id="btn-quit" class="ghost">Quit</button>
+      </div>
+    </section>
+
+    <!-- 2. API key -->
+    <section id="screen-key" class="screen" hidden>
+      <h1>Paste your SmartSpectra API key</h1>
+      <p class="lede">
+        Get a free key at <span class="mono">physiology.presagetech.com</span>. The free tier includes
+        about 50 minutes of measurement. The key is stored on this machine only, in your app data folder.
+      </p>
+      <input id="key-input" type="password" placeholder="your API key" autocomplete="off" spellcheck="false" />
+      <div class="actions">
+        <button id="btn-save-key" class="primary">Save key</button>
+        <button id="btn-clear-key" class="ghost">Forget key</button>
+      </div>
+      <p id="key-note" class="note"></p>
+    </section>
+
+    <!-- 3. Main app -->
+    <section id="screen-app" class="screen" hidden>
+      <div class="grid">
+        <div class="camera-card">
+          <video id="preview" muted playsinline></video>
+          <div id="camera-hint" class="camera-hint">Camera off</div>
+        </div>
+
+        <div class="readouts">
+          <div class="readout">
+            <div class="label">Breathing</div>
+            <div class="value"><span id="breathing-value">--</span><span class="unit">br/min</span></div>
+            <div class="sub" id="breathing-sub">waiting for a steady read</div>
+          </div>
+          <div class="readout">
+            <div class="label">Pulse</div>
+            <div class="value"><span id="pulse-value">--</span><span class="unit">bpm</span></div>
+            <div class="sub" id="pulse-sub">waiting for a steady read</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="validation" class="hint">Sit still, face and chest in frame, light in front of you.</div>
+
+      <div class="actions">
+        <button id="btn-start" class="primary">Start measuring</button>
+        <button id="btn-stop" class="ghost" disabled>Stop</button>
+        <button id="btn-reset" class="secondary" disabled>Start 60 second reset</button>
+      </div>
+
+      <div id="pacer" class="pacer" hidden>
+        <div class="pacer-ring"><div id="pacer-circle" class="pacer-circle"></div></div>
+        <div class="pacer-text" id="pacer-text">Breathe in</div>
+        <div class="pacer-count" id="pacer-count">60</div>
+      </div>
+
+      <div id="summary" class="summary" hidden></div>
+
+      <p class="fineprint">
+        Wellness check-in only. Readings are not a medical measurement and the app makes no diagnosis.
+        Video stays on this device.
+      </p>
+    </section>
+  </main>
+
+  <script src="dist/renderer.bundle.js"></script>
+</body>
+</html>

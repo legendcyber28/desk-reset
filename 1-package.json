@@ -1,0 +1,26 @@
+{
+  "name": "desk-reset",
+  "version": "1.0.0",
+  "description": "A tiny desktop breathing coach that reads live pulse and breathing rate from your webcam with the SmartSpectra SDK. Local only.",
+  "main": "main.js",
+  "scripts": {
+    "build": "esbuild renderer.js --bundle --outfile=dist/renderer.bundle.js --platform=browser --format=iife",
+    "start": "npm run build && electron .",
+    "headless": "node headless-check.mjs"
+  },
+  "keywords": [
+    "smartspectra",
+    "presage",
+    "breathing",
+    "wellbeing",
+    "electron"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0",
+    "electron": "^45.7.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
