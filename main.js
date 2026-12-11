@@ -27,6 +27,50 @@ function writeConfig(next) {
   return { apiKey: safe.apiKey };
 }
 
+// ------------------------------------------------------------------ demo mode
+// `npm run demo` plays a recorded clip through the same SDK pipeline instead of
+// a camera, for machines with no webcam and for the recorded demo video.
+const DEMO_CLIP = process.env.DESK_RESET_DEMO || '';
+let demoSdk = null;
+
+function registerDemoIpc(win) {
+  ipcMain.handle('demo:mode', () => ({ demo: Boolean(DEMO_CLIP), clip: DEMO_CLIP ? 'demo-clip.mp4' : '' }));
+  ipcMain.handle('demo:start', async () => {
+    if (!DEMO_CLIP) return { started: false };
+    // Electron's bundled libraries fight the SDK's native video decoder, so the
+    // clip runs through a plain Node child process and the readings come back
+    // as JSON lines.
+    const { spawn } = require('child_process');
+    const cfg = readConfig();
+    demoSdk = spawn(process.env.DESK_RESET_NODE || 'node', [path.join(__dirname, 'demo-source.mjs'), DEMO_CLIP], {
+      cwd: __dirname,
+      env: { ...process.env, SMARTSPECTRA_API_KEY: cfg.apiKey },
+    });
+    let buf = '';
+    demoSdk.stdout.on('data', (chunk) => {
+      buf += chunk.toString();
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (!line) continue;
+        try {
+          win.webContents.send('demo:reading', JSON.parse(line));
+        } catch {}
+      }
+    });
+    demoSdk.stderr.on('data', (chunk) => console.log('[demo-source]', chunk.toString().trim().slice(0, 200)));
+    demoSdk.on('exit', (code) => console.log('[demo-source] exited', code));
+    return { started: true };
+  });
+  ipcMain.handle('demo:stop', async () => {
+    if (!demoSdk) return { stopped: false };
+    try { demoSdk.kill(); } catch {}
+    demoSdk = null;
+    return { stopped: true };
+  });
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 980,
@@ -55,6 +99,7 @@ function createWindow() {
   }
 
   bindSmartSpectraIpc(win);
+  registerDemoIpc(win);
 
   // Camera permission is granted only to our own page.
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
@@ -109,6 +154,19 @@ function createWindow() {
           });
           await dbg.sendCommand('Page.enable');
           await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 980, maxHeight: 733, everyNthFrame: 1 });
+          // Click a control as soon as it becomes enabled, e.g. DESK_RESET_CLICK_WHEN="#btn-reset-30"
+          if (process.env.DESK_RESET_CLICK_WHEN) {
+            const sel = process.env.DESK_RESET_CLICK_WHEN;
+            const poll = setInterval(async () => {
+              try {
+                const ok = await win.webContents.executeJavaScript(
+                  `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el && !el.disabled) { el.click(); return true; } return false; })()`,
+                );
+                if (ok) clearInterval(poll);
+              } catch {}
+            }, 1000);
+          }
+
           // Later clicks, e.g. DESK_RESET_CLICK_LATER="60000:#btn-reset-30"
           for (const item of (process.env.DESK_RESET_CLICK_LATER || '').split(',').filter(Boolean)) {
             const [ms, sel] = item.split(':');

@@ -39,6 +39,7 @@ const ui = {
 };
 
 const state = {
+  demo: null,
   sdk: null,
   running: false,
   breathing: [],      // { value, at }
@@ -59,6 +60,21 @@ async function boot() {
   const { hasKey } = await window.deskReset.hasKey();
   show(ui.consent);
   ui.consent.dataset.hasKey = hasKey ? '1' : '0';
+
+  const demo = await window.deskReset.demoMode();
+  if (demo.demo) {
+    state.demo = { clip: demo.clip };
+    document.querySelector('.tagline').textContent =
+      'demo mode: a recorded clip runs through the SDK, not a live webcam';
+    window.deskReset.onDemoReading((reading) => {
+      if (reading.error) {
+        ui.validation.textContent = `SDK error ${reading.error}`;
+        ui.validation.className = 'hint warn';
+        return;
+      }
+      ingest({ breathing: { rate: reading.br ? [reading.br] : [] }, cardio: { pulseRate: reading.pr ? [reading.pr] : [] } });
+    });
+  }
 }
 
 $('btn-consent').addEventListener('click', async () => {
@@ -152,7 +168,7 @@ function ingest(metrics) {
   if (br && Number.isFinite(br.value)) {
     state.breathing.push({ value: br.value, at: now });
     state.lastBreathing = br;
-    if (br.stable && ui.btnReset.disabled) {
+    if ((br.stable || state.lastPulse?.stable) && ui.btnReset.disabled) {
       ui.btnReset.disabled = false;
       ui.btnReset30.disabled = false;
       ui.btnReset.textContent = 'Start 60 second reset';
@@ -172,6 +188,12 @@ function ingest(metrics) {
     ui.pulseSub.textContent = pr.stable
       ? `steady read, confidence ${Math.round(pr.confidence)}%`
       : `settling, confidence ${Math.round(pr.confidence)}%`;
+    if (pr.stable && ui.btnReset.disabled) {
+      ui.btnReset.disabled = false;
+      ui.btnReset30.disabled = false;
+      ui.btnReset.textContent = 'Start 60 second reset';
+      ui.cameraHint.textContent = 'Camera live. Nothing is recorded.';
+    }
   }
 
   // Keep the in-memory window short. Nothing is written anywhere.
@@ -196,6 +218,25 @@ async function start() {
     show(ui.key);
     return;
   }
+  if (state.demo) {
+    ui.validation.textContent = 'Demo mode: playing the recorded clip through the SDK...';
+    ui.validation.className = 'hint';
+    ui.preview.src = state.demo.clip;
+    ui.preview.loop = true;
+    ui.preview.muted = true;
+    ui.preview.play().catch(() => {});
+    await window.deskReset.startDemo();
+    state.running = true;
+    ui.btnStart.disabled = true;
+    ui.btnStop.disabled = false;
+    ui.btnReset.disabled = true;
+    ui.btnReset30.disabled = true;
+    ui.btnReset.textContent = 'Warming up: first read takes about a minute';
+    ui.cameraHint.textContent = 'Demo clip playing. Readings come from the clip.';
+    ui.summary.hidden = true;
+    return;
+  }
+
   const sdk = ensureSdk(cfg.apiKey);
   ui.validation.textContent = 'Starting the camera...';
   ui.validation.className = 'hint';
@@ -218,6 +259,20 @@ async function start() {
 }
 
 async function stop() {
+  if (state.demo) {
+    await window.deskReset.stopDemo();
+    state.running = false;
+    ui.btnStart.disabled = false;
+    ui.btnStop.disabled = true;
+    ui.btnReset.disabled = true;
+    ui.btnReset30.disabled = true;
+    ui.cameraHint.textContent = 'Demo clip stopped';
+    ui.preview.pause();
+    ui.preview.removeAttribute('src');
+    ui.preview.load();
+    stopPacer();
+    return;
+  }
   if (!state.sdk) return;
   await state.sdk.stop();
   if (state.sdk.destroy) state.sdk.destroy();

@@ -3,3 +3,4 @@ node_modules/
 config.json
 test-assets/*.mp4
 .DS_Store
+demo-clip.mp4

@@ -6,7 +6,8 @@
   "scripts": {
     "build": "esbuild renderer.js --bundle --outfile=dist/renderer.bundle.js --platform=browser --format=iife",
     "start": "npm run build && electron .",
-    "headless": "node headless-check.mjs"
+    "headless": "node headless-check.mjs",
+    "demo": "npm run build && DESK_RESET_DEMO=${DESK_RESET_DEMO:-./demo-clip.mp4} electron ."
   },
   "keywords": [
     "smartspectra",

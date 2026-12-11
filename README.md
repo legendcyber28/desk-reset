@@ -36,6 +36,14 @@ npm start          # bundles the renderer, then launches the app
 
 The first screen asks for the API key. It is stored locally in the app's data folder (`config.json`, file mode `0600`) and nowhere else.
 
+### Demo mode (no webcam)
+
+```bash
+npm run demo     # plays ./demo-clip.mp4 through the SDK instead of a camera
+```
+
+The clip runs through a small Node process (`demo-source.mjs`) that feeds the same SDK pipeline, and the readings it produces drive the same UI a camera would. It exists because the machine this was built on has no webcam, and it is how the recorded demo video was made. Put any 30-60 second, well-lit, mostly still face clip at `demo-clip.mp4` in the repo root (clips are gitignored). The tagline in the window says "demo mode" so nobody mistakes it for a live camera.
+
 ### Headless check (no camera needed)
 
 The SDK can play a recorded clip through the same pipeline as a live camera, which is how this repo proves the integration works in CI:
