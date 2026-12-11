@@ -103,6 +103,7 @@ function ensureSdk(apiKey) {
 }
 
 function wireEvents(sdk) {
+  sdk.on('processingStatus', (st) => console.log('[desk-reset] processingStatus', st));
   sdk.on('streamAvailable', (stream) => {
     ui.preview.srcObject = stream;
     ui.preview.play().catch(() => {});
@@ -125,9 +126,14 @@ function wireEvents(sdk) {
     let metrics;
     try {
       metrics = decodeMetrics(buf);
-    } catch {
+    } catch (err) {
+      console.log('[desk-reset] decode failed', String(err));
       return;
     }
+    console.log('[desk-reset] metrics', JSON.stringify({
+      br: metrics.breathing?.rate?.[0] ?? null,
+      pr: metrics.cardio?.pulseRate?.[0] ?? null,
+    }).slice(0, 400));
     ingest(metrics);
   });
 
@@ -145,6 +151,11 @@ function ingest(metrics) {
   if (br && Number.isFinite(br.value)) {
     state.breathing.push({ value: br.value, at: now });
     state.lastBreathing = br;
+    if (br.stable && ui.btnReset.disabled) {
+      ui.btnReset.disabled = false;
+      ui.btnReset.textContent = 'Start 60 second reset';
+      ui.cameraHint.textContent = 'Camera live. Nothing is recorded.';
+    }
     ui.breathingValue.textContent = br.value.toFixed(1);
     ui.breathingSub.textContent = br.stable
       ? `steady read, confidence ${Math.round(br.confidence)}%`
@@ -191,7 +202,11 @@ async function start() {
     state.running = true;
     ui.btnStart.disabled = true;
     ui.btnStop.disabled = false;
-    ui.btnReset.disabled = false;
+    // The first steady reading takes about a minute (metrics arrive over the
+    // SDK's remote pipeline), so the reset stays locked until one lands.
+    ui.btnReset.disabled = true;
+    ui.btnReset.textContent = 'Warming up: first read takes about a minute';
+    ui.cameraHint.textContent = 'Camera live. Sit still while the first reading comes in.';
     ui.summary.hidden = true;
   } catch (err) {
     ui.validation.textContent = `Could not start: ${err?.message || err}`;

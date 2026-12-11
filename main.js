@@ -46,6 +46,14 @@ function createWindow() {
 
   if (process.env.DESK_RESET_FAKE_KEY) writeConfig({ apiKey: process.env.DESK_RESET_FAKE_KEY });
 
+  if (process.env.DESK_RESET_LOG) {
+    const logPath = process.env.DESK_RESET_LOG;
+    fs.writeFileSync(logPath, '');
+    win.webContents.on('console-message', (_e, level, message) => {
+      fs.appendFileSync(logPath, `${message}\n`);
+    });
+  }
+
   bindSmartSpectraIpc(win);
 
   // Camera permission is granted only to our own page.
@@ -57,16 +65,54 @@ function createWindow() {
   win.loadFile('index.html');
 
   // Screenshot harness for automated UI checks: DESK_RESET_SHOT=/path.png npm start
-  if (process.env.DESK_RESET_SHOT) {
+  if (process.env.DESK_RESET_SHOT || process.env.DESK_RESET_CLICK) {
     win.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
         const steps = (process.env.DESK_RESET_CLICK || '').split(',').filter(Boolean);
         for (const sel of steps) {
+          if (sel.startsWith('wait:')) {
+            await new Promise((r) => setTimeout(r, Number(sel.slice(5)) || 1000));
+            continue;
+          }
           await win.webContents.executeJavaScript(
             `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el; })()`,
           ).catch(() => false);
           await new Promise((r) => setTimeout(r, 500));
         }
+        if (process.env.DESK_RESET_RECORD) {
+          // Record with CDP screencast: JPEG frames at a steady rate, no X11 capture needed.
+          const dir = process.env.DESK_RESET_RECORD;
+          const totalMs = Number(process.env.DESK_RESET_RECORD_MS || 90000);
+          fs.mkdirSync(dir, { recursive: true });
+          const dbg = win.webContents.debugger;
+          dbg.attach('1.3');
+          let n = 0;
+          let done = false;
+          const startedAt = Date.now();
+          dbg.on('message', async (_e, method, params) => {
+            if (method !== 'Page.screencastFrame' || done) return;
+            try {
+              fs.writeFileSync(
+                path.join(dir, `${String(n++).padStart(5, '0')}.jpg`),
+                Buffer.from(params.data, 'base64'),
+              );
+            } catch (err) {
+              console.error('[desk-reset] frame failed', err);
+            }
+            try { dbg.sendCommand('Page.screencastFrameAck', { sessionId: params.sessionId }); } catch {}
+            if (Date.now() - startedAt > totalMs) {
+              done = true;
+              try { await dbg.sendCommand('Page.stopScreencast'); } catch {}
+              console.log(`[desk-reset] captured ${n} frames`);
+              app.quit();
+            }
+          });
+          await dbg.sendCommand('Page.enable');
+          await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 980, maxHeight: 733, everyNthFrame: 1 });
+          return;
+        }
+
+        if (!process.env.DESK_RESET_SHOT) return;
         try {
           const image = await win.webContents.capturePage();
           fs.writeFileSync(process.env.DESK_RESET_SHOT, image.toPNG());
