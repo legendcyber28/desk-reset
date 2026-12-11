@@ -46,10 +46,12 @@ function registerDemoIpc(win) {
     // as JSON lines.
     const { spawn } = require('child_process');
     const cfg = readConfig();
+    try {
     demoSdk = spawn(process.env.DESK_RESET_NODE || 'node', [path.join(__dirname, 'demo-source.mjs'), DEMO_CLIP], {
       cwd: __dirname,
       env: { ...process.env, SMARTSPECTRA_API_KEY: cfg.apiKey },
     });
+    console.log('[demo-source] spawned pid', demoSdk.pid, 'node=', process.env.DESK_RESET_NODE || 'node');
     let buf = '';
     demoSdk.stdout.on('data', (chunk) => {
       buf += chunk.toString();
@@ -63,8 +65,14 @@ function registerDemoIpc(win) {
         } catch {}
       }
     });
+    demoSdk.on('error', (err) => console.log('[demo-source] spawn error', String(err)));
     demoSdk.stderr.on('data', (chunk) => console.log('[demo-source]', chunk.toString().trim().slice(0, 200)));
+    demoSdk.stdout.on('close', () => console.log('[demo-source] stdout closed'));
     demoSdk.on('exit', (code) => console.log('[demo-source] exited', code));
+    } catch (err) {
+      console.log('[demo-source] spawn threw', String(err));
+      return { started: false, error: String(err) };
+    }
     return { started: true };
   });
   ipcMain.handle('demo:stop', async () => {
@@ -123,6 +131,17 @@ function createWindow() {
             await new Promise((r) => setTimeout(r, Number(sel.slice(5)) || 1000));
             continue;
           }
+          if (sel.startsWith('waitfor:')) {
+            const target = sel.slice(8);
+            for (let i = 0; i < 100; i++) {
+              const ready = await win.webContents.executeJavaScript(
+                `(() => { const el = document.querySelector(${JSON.stringify(target)}); return !!(el && !el.hidden && el.offsetParent !== null); })()`,
+              ).catch(() => false);
+              if (ready) break;
+              await new Promise((r) => setTimeout(r, 200));
+            }
+            continue;
+          }
           await win.webContents.executeJavaScript(
             `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el) el.click(); return !!el; })()`,
           ).catch(() => false);
@@ -158,19 +177,6 @@ function createWindow() {
           });
           await dbg.sendCommand('Page.enable');
           await dbg.sendCommand('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 980, maxHeight: 733, everyNthFrame: 1 });
-          // Click a control as soon as it becomes enabled, e.g. DESK_RESET_CLICK_WHEN="#btn-reset-30"
-          if (process.env.DESK_RESET_CLICK_WHEN) {
-            const sel = process.env.DESK_RESET_CLICK_WHEN;
-            const poll = setInterval(async () => {
-              try {
-                const ok = await win.webContents.executeJavaScript(
-                  `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el && !el.disabled) { el.click(); return true; } return false; })()`,
-                );
-                if (ok) clearInterval(poll);
-              } catch {}
-            }, 1000);
-          }
-
           // Later clicks, e.g. DESK_RESET_CLICK_LATER="60000:#btn-reset-30"
           for (const item of (process.env.DESK_RESET_CLICK_LATER || '').split(',').filter(Boolean)) {
             const [ms, sel] = item.split(':');
@@ -192,6 +198,19 @@ function createWindow() {
               console.log('[eval-error]', String(err));
             }
           }, Number(process.env.DESK_RESET_EVAL_AT || 5000));
+        }
+
+        // Click a control as soon as it becomes enabled, e.g. DESK_RESET_CLICK_WHEN="#btn-reset-30"
+        if (process.env.DESK_RESET_CLICK_WHEN) {
+          const sel = process.env.DESK_RESET_CLICK_WHEN;
+          const poll = setInterval(async () => {
+            try {
+              const ok = await win.webContents.executeJavaScript(
+                `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (el && !el.disabled) { el.click(); return true; } return false; })()`,
+              );
+              if (ok) clearInterval(poll);
+            } catch {}
+          }, 1000);
         }
 
         // In-app capture: capturePage at a fixed low rate, no CDP screencast.
